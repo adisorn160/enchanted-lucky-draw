@@ -41,3 +41,36 @@ export function giftCountdown(start: number, now: number) {
   if (remaining<=0 || remaining>GIFT_COUNTDOWN_SECONDS*1000) return null;
   return Math.ceil(remaining/1000);
 }
+
+type SpeechRound = Pick<GiftSpin, 'giver' | 'start' | 'duration'> & { recipient?: string };
+
+function spokenName(name: string) {
+  const trimmed = name.trim();
+  return trimmed.startsWith('คุณ') ? trimmed : `คุณ${trimmed}`;
+}
+
+export function drawSpeechCues(spin: SpeechRound, now: number) {
+  const { start, duration, recipient } = spin;
+  const giver = spokenName(spin.giver);
+  const finish = start + duration;
+  const countdownStart = start - GIFT_COUNTDOWN_SECONDS * 1000;
+  const cues: { at: number; text: string }[] = [];
+  if (now < countdownStart) {
+    cues.push({ at: Math.max(now, start - GIFT_START_LEAD_MS), text: 'เตรียมลุ้นกันค่ะ!' });
+  }
+
+  ['สาม', 'สอง', 'หนึ่ง'].forEach((text, index)=>{
+    cues.push({ at: countdownStart + index * 1000, text });
+  });
+  cues.push(
+    { at: start, text: `กำลังสุ่มค่ะ ใครจะได้รับของขวัญจาก${giver}?` },
+    { at: start + duration * GIFT_SLOWDOWN_START, text: 'กำลังชะลอ… ใกล้รู้ผลแล้วค่ะ!' },
+  );
+  if (recipient?.trim() && spin.giver.trim()) {
+    cues.push({
+      at: finish,
+      text: `เปิดกล่องเจอคู่แล้ว! ขอแสดงความยินดีด้วยค่ะ ${spokenName(recipient)}ได้รับของขวัญจาก${giver}`,
+    });
+  }
+  return cues.filter(({ at })=>now < at + 1000);
+}

@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { GiftSpin } from './gifts';
-import { drawSpeechCues } from './draw-speech';
+import { drawSpeechCues, type GiftSpin } from './gifts';
 
 type Sound = [AudioBuffer | null, AudioBuffer | null];
 type AudioSession = { context: AudioContext; sounds: Promise<Sound> };
