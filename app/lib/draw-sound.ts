@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { GiftSpin } from './gifts';
+import { drawSpeechCues } from './draw-speech';
 
 type Sound = [AudioBuffer | null, AudioBuffer | null];
 type AudioSession = { context: AudioContext; sounds: Promise<Sound> };
@@ -42,6 +43,36 @@ export function useDrawSound(spin: GiftSpin | null | undefined, clockOffset: Ref
   const start = spin?.start;
   const duration = spin?.duration;
   const spinId = spin?.id;
+  const giver = spin?.giver;
+  const recipient = spin?.names[spin.winner];
+  const enabled = ready > 0;
+
+  useEffect(()=>{
+    if (!enabled || start === undefined || duration === undefined || !giver ||
+        !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    const speech = window.speechSynthesis;
+    const now = Date.now() + clockOffset.current;
+    let current: SpeechSynthesisUtterance | undefined;
+    const cues = drawSpeechCues({ start, duration, giver, recipient }, now);
+    const timers = cues.map(({ at, text })=>window.setTimeout(()=>{
+      if (Date.now() + clockOffset.current >= at + 1000) return;
+      if (current) speech.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'th-TH';
+      const thaiVoice = speech.getVoices().find(voice=>/^th(?:[-_]|$)/i.test(voice.lang));
+      if (thaiVoice) utterance.voice = thaiVoice;
+      utterance.onend = utterance.onerror = ()=>{
+        if (current === utterance) current = undefined;
+      };
+      current = utterance;
+      speech.speak(utterance);
+    }, Math.max(0, at - now)));
+    return ()=>{
+      timers.forEach(timer=>window.clearTimeout(timer));
+      if (current) speech.cancel();
+    };
+  },[enabled,spinId,start,duration,giver,recipient,clockOffset]);
+
   useEffect(()=>{
     if (!ready || start === undefined || duration === undefined || !session.current) return;
     const {context,sounds} = session.current;
@@ -79,5 +110,5 @@ export function useDrawSound(spin: GiftSpin | null | undefined, clockOffset: Ref
     session.current=null;
   },[]);
 
-  return {unlock,enabled:ready>0};
+  return {unlock,enabled};
 }

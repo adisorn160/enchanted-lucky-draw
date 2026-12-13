@@ -313,7 +313,7 @@ export default function GiftExchange() {
       <div className={room.host?'gift-layout':'gift-layout viewer'}>
         <section className="stage gift-stage gift-spotlight-stage" aria-label="ผลจับฉลาก">
           <span className="gift-stage-spark" aria-hidden="true">✦</span>
-          {!room.host&&!sound.enabled&&<p className="gift-audio-hint">แตะหน้าจอครั้งเดียวเพื่อเปิดเสียงเอฟเฟกต์</p>}
+          {!room.host&&!sound.enabled&&<p className="gift-audio-hint">แตะหน้าจอครั้งเดียวเพื่อเปิดเสียงประกาศและเอฟเฟกต์</p>}
           <p className="gift-stage-label">{active?(spin&&now<spin.start?'เตรียมสุ่ม':'กำลังสุ่มผู้รับ'):lastPair?'คู่ล่าสุด':'พร้อมจับคู่'}</p>
           {active&&room.spin
             ? <div className="gift-current-giver"><GiftAvatar name={room.spin.giver} slot={avatars.get(room.spin.giver)}/><h2>{room.spin.giver} จะให้ของขวัญกับใคร?</h2></div>
