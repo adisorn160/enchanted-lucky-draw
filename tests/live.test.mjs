@@ -80,12 +80,34 @@ test('temporary Worker rooms share a single draw across 20 viewers and clear on 
   process.env.ROOM_SERVICE_KEY = 'test-server-only-key';
   const linkKey = 'test-private-admin-access-key';
   process.env.ADMIN_ACCESS_KEY = 'https://event.invalid/#admin=' + linkKey;
-  const rooms = new Map();
+  const contexts = new Map();
+  const objects = new Map();
+  function contextFor(id) {
+    if (!contexts.has(id)) {
+      const data = new Map();
+      let queue = Promise.resolve();
+      const context = {
+        storage: {
+          async get(key) { return structuredClone(data.get(key)); },
+          async put(key, value) { data.set(key, structuredClone(value)); },
+          async delete(key) { return data.delete(key); },
+          async setAlarm(time) { context.alarmAt = time; },
+        },
+        blockConcurrencyWhile(callback) {
+          const result = queue.then(callback);
+          queue = result.catch(() => {});
+          return result;
+        },
+      };
+      contexts.set(id, context);
+    }
+    return contexts.get(id);
+  }
   const env = {
     ROOM_SERVICE_KEY:process.env.ROOM_SERVICE_KEY,
     ROOMS: {getByName(id) {
-      if (!rooms.has(id)) rooms.set(id, new TemporaryRoom());
-      return rooms.get(id);
+      if (!objects.has(id)) objects.set(id, new TemporaryRoom(contextFor(id)));
+      return objects.get(id);
     }},
   };
   t.mock.method(globalThis, 'fetch', (input, init) => worker.fetch(new Request(input,init),env));
@@ -115,6 +137,12 @@ test('temporary Worker rooms share a single draw across 20 viewers and clear on 
   const configured = await send({op:'config',id,participants,drawMode:'wheel'},cookie);
   assert.equal(configured.status,200);
   assert.deepEqual((await configured.json()).participants,['มินต์','ฟ้า','นุ่น','Mint']);
+  const expiresAt = clock + 8 * 60 * 60 * 1000;
+  assert.equal(contextFor(id).alarmAt, expiresAt);
+  clock += 5000;
+  objects.delete(id);
+  assert.deepEqual((await (await read('', { Cookie: cookie })).json()).participants,
+    ['มินต์','ฟ้า','นุ่น','Mint']);
   assert.equal((await read('&export=csv')).status,403);
   const attempted=await Promise.all([send({op:'spin',id,round:0},cookie),send({op:'spin',id,round:0},cookie)]);
   assert.deepEqual(attempted.map(res=>res.status).sort(),[200,409]);
@@ -166,4 +194,11 @@ test('temporary Worker rooms share a single draw across 20 viewers and clear on 
   assert.equal(secondSpin.names[secondSpin.winner],'เอ');
   clock+=8*60*60*1000;
   assert.equal((await GET(new Request(base+'?id='+second.id+'&viewer=1'))).status,404);
+  const expiring = await send({op:'create'}, creator);
+  const { id: expiringId } = await expiring.json();
+  clock = contextFor(expiringId).alarmAt;
+  await objects.get(expiringId).alarm();
+  assert.equal(await contextFor(expiringId).storage.get('room'), undefined);
+  assert.equal((await GET(new Request(base + '?id=' + expiringId))).status, 404);
+
 });
